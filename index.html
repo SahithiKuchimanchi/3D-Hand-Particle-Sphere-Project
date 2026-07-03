@@ -1,0 +1,1647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hand Reactive 3D Particle Sphere</title>
+    <!-- Premium Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    
+    <!-- Three.js (r128) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+
+    <style>
+        :root {
+            --accent-color: #818cf8;
+            --accent-glow: rgba(129, 140, 248, 0.4);
+            --bg-color: #030712;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-drag: none;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            background: radial-gradient(circle at center, #090f1f 0%, #030712 100%);
+            color: #f8fafc;
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        /* Fullscreen Canvases & Video */
+        #webgl-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        #overlay-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            pointer-events: none;
+        }
+
+        #webcam-video {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform: scaleX(-1); /* Mirror camera */
+            z-index: 0;
+            opacity: 0;
+            transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+            pointer-events: none;
+            filter: none;
+        }
+
+        /* Glassmorphism UI Layout */
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 40px;
+        }
+
+        .ui-clickable {
+            pointer-events: auto;
+        }
+
+        /* Top Header */
+        header {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            animation: fadeIn 1s ease-out;
+        }
+
+        h1 {
+            font-family: 'Cinzel', serif;
+            font-weight: 500;
+            font-size: 1.8rem;
+            letter-spacing: 0.05em;
+            color: #f8fafc;
+            text-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+        }
+
+        .subtitle {
+            font-size: 0.85rem;
+            font-weight: 300;
+            letter-spacing: 0.15em;
+            color: #94a3b8;
+            text-transform: uppercase;
+        }
+
+        /* Floating HUD Panel */
+        .hud-panel {
+            position: absolute;
+            top: 40px;
+            right: 40px;
+            width: 320px;
+            background: rgba(15, 23, 42, 0.45);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-top: 2px solid var(--accent-color);
+            border-radius: 16px;
+            padding: 24px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.05);
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            transition: border-top-color 0.5s ease;
+            animation: fadeIn 1.2s ease-out;
+        }
+
+        .hud-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+            padding-bottom: 10px;
+        }
+
+        .hud-row:last-child {
+            border-bottom: none;
+            padding-bottom: 0;
+        }
+
+        .hud-label {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: #64748b;
+            font-weight: 500;
+        }
+
+        .hud-value {
+            font-size: 0.9rem;
+            font-weight: 500;
+            color: #f1f5f9;
+            text-align: right;
+            transition: color 0.3s ease;
+        }
+
+        .hud-value.highlight {
+            color: var(--accent-color);
+            text-shadow: 0 0 10px var(--accent-glow);
+            font-weight: 600;
+        }
+
+        /* Bottom Controls */
+        .controls-container {
+            display: flex;
+            justify-content: center;
+            width: 100%;
+            margin-top: auto;
+            animation: fadeIn 1.4s ease-out;
+            gap: 15px;
+        }
+
+        .camera-dropdown {
+            background: rgba(255, 255, 255, 0.04);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: #f1f5f9;
+            padding: 14px 24px;
+            border-radius: 40px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 500;
+            letter-spacing: 0.05em;
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+            appearance: none;
+            outline: none;
+        }
+
+        .camera-dropdown:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.18);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+        }
+
+        .camera-dropdown option {
+            background-color: var(--bg-color);
+            color: #f1f5f9;
+        }
+
+        .btn-toggle {
+            background: rgba(255, 255, 255, 0.04);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: #f1f5f9;
+            padding: 14px 28px;
+            border-radius: 40px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.85rem;
+            font-weight: 500;
+            letter-spacing: 0.05em;
+            cursor: pointer;
+            transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .btn-toggle:hover {
+            background: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.18);
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+        }
+
+        .btn-toggle:active {
+            transform: translateY(0);
+        }
+
+        .btn-toggle .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background-color: #ef4444;
+            display: inline-block;
+            transition: background-color 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .btn-toggle.active .dot {
+            background-color: #10b981;
+            box-shadow: 0 0 8px #10b981;
+        }
+
+        /* Loading Screen Overlay */
+        #loading-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background-color: var(--bg-color);
+            z-index: 100;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            gap: 30px;
+            transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .loader-spinner {
+            width: 50px;
+            height: 50px;
+            border: 2px solid rgba(255, 255, 255, 0.05);
+            border-top-color: var(--accent-color);
+            border-radius: 50%;
+            animation: spin 1.2s cubic-bezier(0.5, 0.1, 0.4, 0.9) infinite;
+            box-shadow: 0 0 15px rgba(129, 140, 248, 0.1);
+        }
+
+        .loader-text {
+            font-family: 'Cinzel', serif;
+            font-size: 1rem;
+            letter-spacing: 0.2em;
+            color: #94a3b8;
+            text-transform: uppercase;
+        }
+
+        .loader-progress {
+            font-size: 0.8rem;
+            color: #64748b;
+            font-weight: 400;
+            letter-spacing: 0.1em;
+        }
+
+        /* Animations */
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .fade-out {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        /* Responsive Layout adjusting */
+        @media(max-width: 768px) {
+            .ui-overlay {
+                padding: 24px;
+            }
+            .hud-panel {
+                position: relative;
+                top: auto;
+                right: auto;
+                width: 100%;
+                margin-top: 20px;
+            }
+            header {
+                align-items: center;
+                text-align: center;
+            }
+            h1 {
+                font-size: 1.5rem;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- WebGL Render Canvas -->
+    <canvas id="webgl-canvas"></canvas>
+    
+    <!-- 2D Overlay Canvas for Skeleton/Interface lines -->
+    <canvas id="overlay-canvas"></canvas>
+    
+    <!-- Background Webcam video -->
+    <video id="webcam-video" autoplay playsinline></video>
+
+    <!-- Main UI HUD elements -->
+    <div class="ui-overlay">
+        <header>
+            <h1>Hand Reactive Sphere</h1>
+            <div class="subtitle">Creative 3D Particle Interface</div>
+        </header>
+
+        <!-- Status floating panel -->
+        <div class="hud-panel ui-clickable">
+            <div class="hud-row">
+                <span class="hud-label">Hands Tracked</span>
+                <span id="hud-hands" class="hud-value">0 / 2</span>
+            </div>
+            <div class="hud-row">
+                <span class="hud-label">Interaction Mode</span>
+                <span id="hud-mode" class="hud-value">Idle Floating</span>
+            </div>
+            <div class="hud-row">
+                <span class="hud-label">Gesture State</span>
+                <span id="hud-state" class="hud-value">Floating</span>
+            </div>
+            <div class="hud-row">
+                <span class="hud-label" id="hud-charge-label">Charge Progress</span>
+                <span id="hud-charge" class="hud-value">0%</span>
+            </div>
+            <div class="hud-row">
+                <span class="hud-label">Color Theme</span>
+                <span id="hud-palette" class="hud-value highlight">Cosmic Indigo</span>
+            </div>
+        </div>
+
+        <!-- Camera toggle control -->
+        <div class="controls-container">
+            <button id="btn-camera-toggle" class="btn-toggle ui-clickable">
+                <span class="dot"></span>
+                <span>Webcam Feed Background</span>
+            </button>
+            <select id="camera-select" class="camera-dropdown ui-clickable" style="display: none;">
+                <option value="">Loading Cameras...</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Initial loading overlay screen -->
+    <div id="loading-screen">
+        <div class="loader-spinner"></div>
+        <div class="loader-text">Initializing AI Model</div>
+        <div class="loader-progress" id="loader-status">Fetching MediaPipe Landmarker wasm files...</div>
+    </div>
+
+    <script type="module">
+        // Import MediaPipe Tasks-Vision HandLandmarker ESM bundle
+        import {
+            FilesetResolver,
+            HandLandmarker
+        } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8/vision_bundle.mjs";
+
+        // Global states and constants
+        const STATE_SPHERE = "SPHERE";
+        const STATE_CHARGING = "CHARGING";
+        const STATE_EXPLODED = "EXPLODED";
+        const STATE_REFORMING = "REFORMING";
+        const STATE_COLLAPSED = "COLLAPSED";
+
+        // Curved palette specifications — fully saturated, high-luminance colors that pop on any background
+        const palettes = [
+            { name: "Cosmic Indigo", colorA: "#6366f1", colorB: "#22d3ee", colorHUD: "#a5b4fc" }, // 0 fingers / Idle
+            { name: "Amber Gold",    colorA: "#fbbf24", colorB: "#f97316", colorHUD: "#fde68a" }, // 1 finger
+            { name: "Orchid Rose",   colorA: "#f472b6", colorB: "#c084fc", colorHUD: "#f9a8d4" }, // 2 fingers
+            { name: "Mint Emerald",  colorA: "#34d399", colorB: "#06b6d4", colorHUD: "#6ee7b7" }, // 3 fingers
+            { name: "Peach Coral",   colorA: "#fb923c", colorB: "#fda4af", colorHUD: "#fdba74" }, // 4 fingers
+            { name: "Platinum Ice",  colorA: "#e0f2fe", colorB: "#7dd3fc", colorHUD: "#bae6fd" }  // 5 fingers
+        ];
+
+        let currentState = STATE_SPHERE;
+        let activeHandCount = 0;
+        let currentPaletteIndex = 0;
+        let chargeProgress = 0.0;
+        let explosionTime = 0.0;
+        let reformTime = 0.0;
+        let collapseTime = 0.0;
+        let chargeAtExplosion = 0.0;
+        
+        const explosionDuration = 0.9; // Time of expansion in seconds
+        const reformDuration = 1.3;    // Time of reforming in seconds
+        const chargeDuration = 1.3;    // Time to fully charge pinch in seconds
+
+        // Three.js instances
+        let scene, camera, renderer, clock;
+        let sphereGroup, particleGeometry, particleSystem;
+        const particleCount = 3000;
+        const sphereRadius = 2.0;
+
+        // Position & physics arrays
+        const positions = new Float32Array(particleCount * 3);
+        const originalPositions = new Float32Array(particleCount * 3);
+        const explodedPositions = new Float32Array(particleCount * 3);
+        const collapseStartPositions = new Float32Array(particleCount * 3);
+        const velocities = new Float32Array(particleCount * 3);
+        const currentColors = new Float32Array(particleCount * 3);
+        const targetColors = new Float32Array(particleCount * 3);
+
+        // MediaPipe and Camera instances
+        let handLandmarker;
+        let webcamRunning = false;
+        let webcamVisible = false;
+        let currentStream = null;
+        const video = document.getElementById("webcam-video");
+        const overlayCanvas = document.getElementById("overlay-canvas");
+        const overlayCtx = overlayCanvas.getContext("2d");
+        
+        // Hand tracking smoothing filters (Low-pass EMA filters)
+        const smoothAlpha = 0.16; // Coordinates interpolation factor (smoothness vs speed)
+        const handCooldown = 350; // Milliseconds to persist a hand once lost
+
+        let trackedHands = {
+            Left: { landmarks: [], active: false, lastSeen: 0, pinchDistance: 0.1 },
+            Right: { landmarks: [], active: false, lastSeen: 0, pinchDistance: 0.1 }
+        };
+
+        // Initialize coordinates for smoothing
+        for (let side in trackedHands) {
+            for (let i = 0; i < 21; i++) {
+                trackedHands[side].landmarks.push({ x: 0.5, y: 0.5, z: 0 });
+            }
+        }
+
+        // Rolling filter for finger count debouncing
+        const fingerBufferLength = 15;
+        let fingerCountBuffer = [];
+
+        // Smooth physics state
+        let targetScale = 1.0;
+        let currentScale = 1.0;
+        let sphereTargetX = 0;
+        let sphereTargetY = 0;
+        let prevHandCenterX = 0;
+        let prevHandCenterY = 0;
+        let rotationVelocityX = 0.002;
+        let rotationVelocityY = 0.004;
+
+        // Two-hand zoom state — anchor-delta approach
+        // Zoom is based on the CHANGE from the distance when hands first came together,
+        // not an absolute mapping. This avoids the initial snap.
+        let zoomAnchorDist = -1;      // 2D distance when zoom was first locked in
+        let zoomAnchorScale = 1.0;    // sphere scale at the moment zoom locked in
+        let zoomSmoothedDist = -1;    // EMA-smoothed live distance
+        let zoomSettleFrames = 0;     // frames counted while waiting to lock anchor
+        const ZOOM_SETTLE_NEEDED = 8; // frames of stable 2-hand presence before activating
+        const ZOOM_EMA_ALPHA = 0.18;  // lower = smoother but slower
+        const ZOOM_DEADZONE = 0.012;  // fraction of anchor dist — ignore changes below this
+        const ZOOM_SENSITIVITY = 2.8; // multiplier: how much scale change per unit dist change
+        const ZOOM_MIN = 0.25;
+        const ZOOM_MAX = 3.0;
+
+        // Poke/collapse gesture state
+        let relZHistory = [];
+        let lastCollapseTime = 0;
+        const collapseCooldown = 2500; // 2.5s cooldown
+
+        // Start initialization sequence
+        window.addEventListener("load", async () => {
+            initThree();
+            setupWindowResize();
+            
+            try {
+                await initMediaPipe();
+                await startWebcam();
+            } catch (error) {
+                console.error("Camera/AI Init Error: ", error);
+                document.getElementById("loader-status").innerText = "Webcam or AI Landmarker failed to load. Please check camera settings.";
+                document.getElementById("loader-status").style.color = "#ef4444";
+            }
+        });
+
+        // =========================================================================
+        // THREE.JS INITIALIZATION & SCENE SETUP
+        // =========================================================================
+        function initThree() {
+            const canvas = document.getElementById("webgl-canvas");
+            renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.setSize(window.innerWidth, window.innerHeight);
+
+            scene = new THREE.Scene();
+            
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.z = 7;
+
+            clock = new THREE.Clock();
+
+            // Create main container group
+            sphereGroup = new THREE.Group();
+            scene.add(sphereGroup);
+
+            // Generate Fibonacci sphere points
+            generateSpherePositions();
+
+            // Setup Custom Glow Particle Material
+            const particleTexture = createGlowTexture();
+            const particleMaterial = new THREE.PointsMaterial({
+                size: 0.19,          // larger so particles are clearly visible over video
+                map: particleTexture,
+                vertexColors: true,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false,
+                transparent: true,
+                opacity: 1.0         // full opacity — additive blending already handles integration
+            });
+
+            particleGeometry = new THREE.BufferGeometry();
+            particleGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            particleGeometry.setAttribute('color', new THREE.BufferAttribute(currentColors, 3));
+
+            particleSystem = new THREE.Points(particleGeometry, particleMaterial);
+            sphereGroup.add(particleSystem);
+
+            // Set initial colors
+            setTargetColors(0);
+            for (let i = 0; i < particleCount * 3; i++) {
+                currentColors[i] = targetColors[i];
+            }
+            particleGeometry.attributes.color.needsUpdate = true;
+
+            // Start animation loop
+            requestAnimationFrame(animate);
+        }
+
+        // Golden Spiral Fibonacci Sphere Point Generator
+        function generateSpherePositions() {
+            const goldenAngle = Math.PI * (Math.sqrt(5.0) - 1.0); // approx 2.39996 rads
+
+            for (let i = 0; i < particleCount; i++) {
+                const idx = i * 3;
+                const y = 1.0 - (i / (particleCount - 1)) * 2.0; // Y ranges 1 to -1
+                const radius = Math.sqrt(1.0 - y * y); // Radius at this cross-section
+                const theta = goldenAngle * i;
+
+                const x = Math.cos(theta) * radius;
+                const z = Math.sin(theta) * radius;
+
+                positions[idx] = x * sphereRadius;
+                positions[idx + 1] = y * sphereRadius;
+                positions[idx + 2] = z * sphereRadius;
+
+                originalPositions[idx] = x * sphereRadius;
+                originalPositions[idx + 1] = y * sphereRadius;
+                originalPositions[idx + 2] = z * sphereRadius;
+
+                // Reset velocities
+                velocities[idx] = 0;
+                velocities[idx + 1] = 0;
+                velocities[idx + 2] = 0;
+            }
+        }
+
+        // Creates a crisp high-brightness glow texture that punches through video backgrounds
+        function createGlowTexture() {
+            const canvas = document.createElement("canvas");
+            canvas.width = 64;
+            canvas.height = 64;
+            const ctx = canvas.getContext("2d");
+
+            // Bright tight core with a wide soft halo
+            const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+            grad.addColorStop(0.00, "rgba(255, 255, 255, 1.0)");
+            grad.addColorStop(0.12, "rgba(255, 255, 255, 1.0)");
+            grad.addColorStop(0.30, "rgba(255, 255, 255, 0.65)");
+            grad.addColorStop(0.60, "rgba(255, 255, 255, 0.18)");
+            grad.addColorStop(1.00, "rgba(255, 255, 255, 0.0)");
+
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 64, 64);
+
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        // Smoothly interpolate RGB targets per particle
+        function setTargetColors(paletteIndex) {
+            const currentPalette = palettes[paletteIndex];
+            const colorA = new THREE.Color(currentPalette.colorA);
+            const colorB = new THREE.Color(currentPalette.colorB);
+
+            for (let i = 0; i < particleCount; i++) {
+                const idx = i * 3;
+                const y = originalPositions[idx + 1];
+                
+                // Map local vertical Y position -R to R to range 0 to 1
+                const t = (y + sphereRadius) / (sphereRadius * 2);
+                
+                // Interpolate
+                const blendedColor = colorA.clone().lerp(colorB, t);
+
+                targetColors[idx] = blendedColor.r;
+                targetColors[idx + 1] = blendedColor.g;
+                targetColors[idx + 2] = blendedColor.b;
+            }
+        }
+
+        // =========================================================================
+        // MEDIAPIPE AI MODEL LOADER & WEBCAM INTERFACE
+        // =========================================================================
+        async function initMediaPipe() {
+            document.getElementById("loader-status").innerText = "Loading HandLandmarker model...";
+            const vision = await FilesetResolver.forVisionTasks(
+                "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.8/wasm"
+            );
+
+            document.getElementById("loader-status").innerText = "Compiling WASM scripts...";
+            handLandmarker = await HandLandmarker.createFromOptions(vision, {
+                baseOptions: {
+                    modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+                    delegate: "GPU"
+                },
+                runningMode: "VIDEO",
+                numHands: 2
+            });
+        }
+
+        async function startWebcam() {
+            document.getElementById("loader-status").innerText = "Requesting camera access...";
+            try {
+                currentStream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        facingMode: "user"
+                    }
+                });
+                
+                video.srcObject = currentStream;
+                webcamRunning = true;
+                
+                await setupCameraSelector();
+                
+                video.addEventListener("loadeddata", () => {
+                    // Fade out loading screen once webcam is ready and active
+                    const loader = document.getElementById("loading-screen");
+                    if (loader) {
+                        loader.classList.add("fade-out");
+                        setTimeout(() => loader.remove(), 800);
+                    }
+                });
+            } catch (err) {
+                console.error("Camera access denied or failed: ", err);
+                document.getElementById("loader-status").innerText = "Camera access denied. Please allow camera permissions.";
+                document.getElementById("loader-status").style.color = "#ef4444";
+            }
+        }
+
+        async function setupCameraSelector() {
+            const cameraSelect = document.getElementById("camera-select");
+            
+            try {
+                const devices = await navigator.mediaDevices.enumerateDevices();
+                const videoDevices = devices.filter(device => device.kind === 'videoinput');
+                
+                if (videoDevices.length > 1) {
+                    cameraSelect.style.display = "block";
+                    cameraSelect.innerHTML = ""; // Clear options
+                    
+                    videoDevices.forEach((device, index) => {
+                        const option = document.createElement("option");
+                        option.value = device.deviceId;
+                        option.text = device.label || `Camera ${index + 1}`;
+                        cameraSelect.appendChild(option);
+                    });
+                    
+                    // Handle camera switching
+                    cameraSelect.addEventListener("change", async (event) => {
+                        const newDeviceId = event.target.value;
+                        await switchCamera(newDeviceId);
+                    });
+                }
+            } catch (err) {
+                console.error("Error enumerating devices: ", err);
+            }
+        }
+
+        async function switchCamera(deviceId) {
+            if (currentStream) {
+                currentStream.getTracks().forEach(track => track.stop());
+            }
+            
+            try {
+                currentStream = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        deviceId: { exact: deviceId },
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    }
+                });
+                
+                video.srcObject = currentStream;
+                
+                // Handle mirroring based on camera direction
+                const track = currentStream.getVideoTracks()[0];
+                if (track && track.label) {
+                    const label = track.label.toLowerCase();
+                    if (label.includes('back') || label.includes('rear') || label.includes('environment')) {
+                        video.style.transform = "scaleX(1)"; // No mirror for rear cameras
+                    } else {
+                        video.style.transform = "scaleX(-1)"; // Mirror for front cameras
+                    }
+                } else {
+                    // Default to mirror
+                    video.style.transform = "scaleX(-1)";
+                }
+            } catch (err) {
+                console.error("Failed to switch camera: ", err);
+            }
+        }
+
+        // =========================================================================
+        // PROCESS MEDIAPIPE TRACKING INPUT
+        // =========================================================================
+        let lastVideoTime = -1;
+        function detectHands() {
+            if (video.currentTime !== lastVideoTime) {
+                const now = performance.now();
+                const results = handLandmarker.detectForVideo(video, now);
+                processLandmarks(results, now);
+                lastVideoTime = video.currentTime;
+            }
+        }
+
+        function processLandmarks(results, timestamp) {
+            // Temporarily mark all cached tracking slots as inactive
+            trackedHands.Left.active = false;
+            trackedHands.Right.active = false;
+
+            if (results.landmarks && results.landmarks.length > 0) {
+                for (let i = 0; i < results.landmarks.length; i++) {
+                    const rawLandmarks = results.landmarks[i];
+                    const label = results.handedness[i][0].categoryName; // "Left" or "Right"
+                    
+                    const slot = trackedHands[label];
+                    slot.active = true;
+                    slot.lastSeen = timestamp;
+
+                    // Apply low pass filter to coordinates to smooth out jitter
+                    for (let j = 0; j < 21; j++) {
+                        slot.landmarks[j].x = slot.landmarks[j].x * (1.0 - smoothAlpha) + rawLandmarks[j].x * smoothAlpha;
+                        slot.landmarks[j].y = slot.landmarks[j].y * (1.0 - smoothAlpha) + rawLandmarks[j].y * smoothAlpha;
+                        slot.landmarks[j].z = slot.landmarks[j].z * (1.0 - smoothAlpha) + rawLandmarks[j].z * smoothAlpha;
+                    }
+                    
+                    // Smooth pinch calculations (distance between thumb-tip 4 and index-tip 8)
+                    const thumbTip = slot.landmarks[4];
+                    const indexTip = slot.landmarks[8];
+                    const rawPinch = Math.hypot(thumbTip.x - indexTip.x, thumbTip.y - indexTip.y, thumbTip.z - indexTip.z);
+                    slot.pinchDistance = slot.pinchDistance * (1.0 - smoothAlpha) + rawPinch * smoothAlpha;
+                }
+            }
+
+            // Persistence: check cooldown to avoid losing tracking on quick blips
+            for (let side in trackedHands) {
+                const slot = trackedHands[side];
+                if (!slot.active && (timestamp - slot.lastSeen < handCooldown)) {
+                    slot.active = true; // Retain active state
+                }
+            }
+
+            // Calculate overall tracking count
+            activeHandCount = 0;
+            if (trackedHands.Left.active) activeHandCount++;
+            if (trackedHands.Right.active) activeHandCount++;
+        }
+
+        // Count fingers on a given hand
+        function countFingers(landmarks) {
+            const wrist = landmarks[0];
+            const dist = (p1, p2) => Math.hypot(p1.x - p2.x, p1.y - p2.y, p1.z - p2.z);
+            
+            // 4 fingers: tips (8,12,16,20) relative to PIP bases (6,10,14,18)
+            const fingerJoints = [
+                { tip: 8, base: 6 },
+                { tip: 12, base: 10 },
+                { tip: 16, base: 14 },
+                { tip: 20, base: 18 }
+            ];
+
+            let extendedCount = 0;
+            fingerJoints.forEach(joint => {
+                if (dist(landmarks[joint.tip], wrist) > dist(landmarks[joint.base], wrist)) {
+                    extendedCount++;
+                }
+            });
+
+            // Thumb extension: Tip (4) distance to Index MCP base (5)
+            // A closed thumb tucks close to wrist and palm.
+            if (dist(landmarks[4], wrist) > dist(landmarks[2], wrist)) {
+                extendedCount++;
+            }
+
+            return extendedCount;
+        }
+
+        // Helper: get the mode value of an array for debouncing
+        function getMode(arr) {
+            if (arr.length === 0) return 0;
+            const counts = {};
+            let maxCount = 0;
+            let modeVal = arr[0];
+            for (let val of arr) {
+                counts[val] = (counts[val] || 0) + 1;
+                if (counts[val] > maxCount) {
+                    maxCount = counts[val];
+                    modeVal = val;
+                }
+            }
+            return modeVal;
+        }
+
+        // =========================================================================
+        // GESTURES, POSITIONS AND SCALING CALCULATIONS
+        // =========================================================================
+        function updateInteraction(dt, time) {
+            if (activeHandCount === 0) {
+                // ----------------------------------------------------
+                // IDLE FLOATING BEHAVIOR
+                // ----------------------------------------------------
+                currentState = STATE_SPHERE;
+                chargeProgress = 0.0;
+                targetScale = 1.0;
+
+                // Smoothly return sphere position to origin
+                sphereGroup.position.x += (0 - sphereGroup.position.x) * 0.05;
+                sphereGroup.position.y += (0 - sphereGroup.position.y) * 0.05;
+
+                // Slow floating floating sine oscillation
+                sphereGroup.position.y += Math.sin(time * 1.5) * 0.0035;
+
+                // Continuous gentle rotating spin
+                rotationVelocityX = rotationVelocityX * 0.98 + 0.002 * 0.02;
+                rotationVelocityY = rotationVelocityY * 0.98 + 0.003 * 0.02;
+                sphereGroup.rotation.x += rotationVelocityX;
+                sphereGroup.rotation.y += rotationVelocityY;
+
+                // Debounce finger count to 0 when idle
+                fingerCountBuffer.push(0);
+                if (fingerCountBuffer.length > fingerBufferLength) fingerCountBuffer.shift();
+                
+                const stableFingerCount = getMode(fingerCountBuffer);
+                if (stableFingerCount !== currentPaletteIndex) {
+                    currentPaletteIndex = stableFingerCount;
+                    setTargetColors(currentPaletteIndex);
+                    updateDynamicHUDColors();
+                }
+
+                // Reset zoom anchor so next two-hand entry starts fresh
+                zoomAnchorDist   = -1;
+                zoomSmoothedDist = -1;
+                zoomSettleFrames = 0;
+            } 
+            else if (activeHandCount === 1) {
+                // ----------------------------------------------------
+                // SINGLE HAND TRACKING MODE
+                // ----------------------------------------------------
+                const activeSide = trackedHands.Right.active ? "Right" : "Left";
+                const hand = trackedHands[activeSide];
+
+                // Reset zoom anchor whenever we are back to one hand
+                zoomAnchorDist   = -1;
+                zoomSmoothedDist = -1;
+                zoomSettleFrames = 0;
+                
+                // 1. Palm Center mapping (wrist and middle-finger MCP average)
+                const wrist = hand.landmarks[0];
+                const middleMCP = hand.landmarks[9];
+                const rawPalmX = (wrist.x + middleMCP.x) / 2;
+                const rawPalmY = (wrist.y + middleMCP.y) / 2;
+
+                // Mirror coordinates: webcam right -> screen right
+                const mirroredPalmX = 1.0 - rawPalmX;
+
+                // Map raw coordinates [0, 1] to WebGL viewport bounds
+                sphereTargetX = (mirroredPalmX - 0.5) * 9.0;
+                sphereTargetY = (0.5 - rawPalmY) * 6.0;
+
+                // Rotate mapping: sphere rotates matching velocity of hand motion
+                const speedX = sphereTargetX - prevHandCenterX;
+                const speedY = sphereTargetY - prevHandCenterY;
+
+                // Damp and accumulate velocities for orbital spin
+                rotationVelocityX = rotationVelocityX * 0.93 + speedY * 0.09;
+                rotationVelocityY = rotationVelocityY * 0.93 + speedX * 0.09;
+                
+                sphereGroup.rotation.x += rotationVelocityX;
+                sphereGroup.rotation.y += rotationVelocityY;
+
+                prevHandCenterX = sphereTargetX;
+                prevHandCenterY = sphereTargetY;
+
+                // Smoothly translate sphere coordinates to target coordinates
+                if (currentState !== STATE_EXPLODED) {
+                    sphereGroup.position.x += (sphereTargetX - sphereGroup.position.x) * 0.12;
+                    sphereGroup.position.y += (sphereTargetY - sphereGroup.position.y) * 0.12;
+                }
+
+                // Smoothly return scale to normal
+                targetScale = 1.0;
+
+                // 2. Pinch Charge & Blast Mechanics
+                // Use thumb-tip (4) to index-tip (8) distance
+                const pinchDist = hand.pinchDistance;
+                const PINCH_START = 0.036;
+                const PINCH_RELEASE = 0.056; // Hysteresis threshold to prevent flickering
+
+                if (currentState === STATE_SPHERE || currentState === STATE_CHARGING) {
+                    if (pinchDist < PINCH_START) {
+                        currentState = STATE_CHARGING;
+                        chargeProgress = Math.min(1.0, chargeProgress + (dt / chargeDuration));
+                    } else if (pinchDist > PINCH_RELEASE && currentState === STATE_CHARGING) {
+                        // Pinch released
+                        if (chargeProgress >= 0.3) {
+                            // Sufficient charge: trigger radial particle blast!
+                            triggerExplosion();
+                        } else {
+                            // Insufficient charge: cancel animation
+                            currentState = STATE_SPHERE;
+                            chargeProgress = 0.0;
+                        }
+                    }
+                }
+
+                // 3. Counting extended fingers for palette morphing
+                const fingers = countFingers(hand.landmarks);
+                fingerCountBuffer.push(fingers);
+                if (fingerCountBuffer.length > fingerBufferLength) fingerCountBuffer.shift();
+
+                const stableFingers = getMode(fingerCountBuffer);
+                if (stableFingers !== currentPaletteIndex) {
+                    currentPaletteIndex = stableFingers;
+                    setTargetColors(currentPaletteIndex);
+                    updateDynamicHUDColors();
+                }
+
+                // 4. Single-finger poke/tap gesture collapse interaction
+                if (stableFingers === 1 && currentState === STATE_SPHERE) {
+                    const indexTip = hand.landmarks[8];
+                    const indexMCP = hand.landmarks[5];
+                    const relZ = indexTip.z - indexMCP.z;
+
+                    relZHistory.push(relZ);
+                    if (relZHistory.length > 6) relZHistory.shift();
+
+                    if (relZHistory.length === 6) {
+                        const zChange = relZHistory[5] - relZHistory[0];
+                        const currentTimeMs = performance.now();
+                        const handSpeed2D = Math.hypot(speedX, speedY);
+
+                        // A rapid move closer to camera (z decreases) relative to index MCP knuckle, with stable palm
+                        if (zChange < -0.024 && handSpeed2D < 0.35 && (currentTimeMs - lastCollapseTime > collapseCooldown)) {
+                            triggerCollapse(currentTimeMs);
+                        }
+                    }
+                } else {
+                    relZHistory = [];
+                }
+            } 
+            else if (activeHandCount === 2) {
+                // ----------------------------------------------------
+                // TWO HANDS SCALING MODE  (anchor-delta zoom)
+                // ----------------------------------------------------
+                // Don't interrupt an ongoing explosion/collapse — wait for them to finish.
+                if (currentState !== STATE_EXPLODED && currentState !== STATE_REFORMING && currentState !== STATE_COLLAPSED) {
+                    currentState = STATE_SPHERE;
+                }
+                chargeProgress = 0.0;
+
+                const hL = trackedHands.Left.landmarks;
+                const hR = trackedHands.Right.landmarks;
+
+                // 1. Palm centers (wrist + middle-MCP average for each hand)
+                const cLeftX  = (hL[0].x + hL[9].x) / 2;
+                const cLeftY  = (hL[0].y + hL[9].y) / 2;
+                const cRightX = (hR[0].x + hR[9].x) / 2;
+                const cRightY = (hR[0].y + hR[9].y) / 2;
+
+                // 2D-only distance — Z depth from MediaPipe is noisy so we exclude it
+                const rawDist2D = Math.hypot(cLeftX - cRightX, cLeftY - cRightY);
+
+                // Smooth the distance with EMA to kill jitter
+                if (zoomSmoothedDist < 0) {
+                    zoomSmoothedDist = rawDist2D; // cold start — seed immediately
+                } else {
+                    zoomSmoothedDist = zoomSmoothedDist * (1.0 - ZOOM_EMA_ALPHA) + rawDist2D * ZOOM_EMA_ALPHA;
+                }
+
+                // Wait for ZOOM_SETTLE_NEEDED frames before locking the anchor.
+                // This prevents an instant jump when hands first enter the frame.
+                zoomSettleFrames++;
+                if (zoomSettleFrames >= ZOOM_SETTLE_NEEDED && zoomAnchorDist < 0) {
+                    // Lock anchor: remember the baseline distance and the current scale
+                    zoomAnchorDist  = zoomSmoothedDist;
+                    zoomAnchorScale = currentScale;
+                }
+
+                // Only apply zoom once anchor is locked
+                if (zoomAnchorDist > 0) {
+                    const delta = zoomSmoothedDist - zoomAnchorDist;
+                    const deadzone = zoomAnchorDist * ZOOM_DEADZONE;
+
+                    // Ignore micro-movements inside the deadzone
+                    const effectiveDelta = Math.abs(delta) > deadzone
+                        ? (delta > 0 ? delta - deadzone : delta + deadzone)
+                        : 0;
+
+                    // Scale relative to the saved anchor scale — no absolute mapping
+                    const rawTarget = zoomAnchorScale + effectiveDelta * ZOOM_SENSITIVITY;
+                    targetScale = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, rawTarget));
+                }
+
+                // 2. Midpoint position — sphere follows the midpoint between both hands
+                const rawMidX     = (cLeftX + cRightX) / 2;
+                const rawMidY     = (cLeftY + cRightY) / 2;
+                const mirroredMidX = 1.0 - rawMidX;
+                sphereTargetX = (mirroredMidX - 0.5) * 9.0;
+                sphereTargetY = (0.5 - rawMidY) * 6.0;
+
+                sphereGroup.position.x += (sphereTargetX - sphereGroup.position.x) * 0.1;
+                sphereGroup.position.y += (sphereTargetY - sphereGroup.position.y) * 0.1;
+
+                // Gentle orbital rotation while scaling
+                rotationVelocityX = rotationVelocityX * 0.94 + 0.001;
+                rotationVelocityY = rotationVelocityY * 0.94 + 0.003;
+                sphereGroup.rotation.x += rotationVelocityX;
+                sphereGroup.rotation.y += rotationVelocityY;
+
+                // 3. Finger count → palette (use whichever hand has more fingers extended)
+                const activeHandForFingers = trackedHands.Right.active ? trackedHands.Right : trackedHands.Left;
+                const fingers = countFingers(activeHandForFingers.landmarks);
+                fingerCountBuffer.push(fingers);
+                if (fingerCountBuffer.length > fingerBufferLength) fingerCountBuffer.shift();
+
+                const stableFingers = getMode(fingerCountBuffer);
+                if (stableFingers !== currentPaletteIndex) {
+                    currentPaletteIndex = stableFingers;
+                    setTargetColors(currentPaletteIndex);
+                    updateDynamicHUDColors();
+                }
+            }
+
+            // Smooth scale interpolation (reduces snap step sizes)
+            currentScale += (targetScale - currentScale) * 0.12;
+            sphereGroup.scale.set(currentScale, currentScale, currentScale);
+        }
+
+        // Trigger radial energy blast
+        function triggerExplosion() {
+            currentState = STATE_EXPLODED;
+            explosionTime = 0.0;
+            chargeAtExplosion = chargeProgress;
+
+            const posArray = particleGeometry.attributes.position.array;
+
+            for (let i = 0; i < particleCount; i++) {
+                const idx = i * 3;
+                const px = originalPositions[idx];
+                const py = originalPositions[idx + 1];
+                const pz = originalPositions[idx + 2];
+                const dist = Math.hypot(px, py, pz);
+
+                // Normal direction outwards
+                const dx = px / dist;
+                const dy = py / dist;
+                const dz = pz / dist;
+
+                // Velocities mapped with initial blast speed and charge value
+                const speedMultiplier = (8.0 + Math.random() * 12.0) * (0.4 + chargeAtExplosion * 1.6);
+                
+                // Radial vector + chaotic organic scattering offsets
+                velocities[idx] = dx * speedMultiplier + (Math.random() - 0.5) * 4.0;
+                velocities[idx + 1] = dy * speedMultiplier + (Math.random() - 0.5) * 4.0;
+                velocities[idx + 2] = dz * speedMultiplier + (Math.random() - 0.5) * 4.0;
+
+                // Cache start coordinate positions for the reform transition
+                explodedPositions[idx] = posArray[idx];
+                explodedPositions[idx + 1] = posArray[idx + 1];
+                explodedPositions[idx + 2] = posArray[idx + 2];
+            }
+        }
+
+        // Trigger inward collapse
+        function triggerCollapse(timestamp) {
+            currentState = STATE_COLLAPSED;
+            collapseTime = 0.0;
+            lastCollapseTime = timestamp;
+
+            const posArray = particleGeometry.attributes.position.array;
+            for (let i = 0; i < particleCount * 3; i++) {
+                collapseStartPositions[i] = posArray[i];
+            }
+        }
+
+        // =========================================================================
+        // PARTICLE PHYSICS UPDATES
+        // =========================================================================
+        function updateParticles(dt, time) {
+            const posAttr = particleGeometry.attributes.position;
+            const posArray = posAttr.array;
+
+            if (currentState === STATE_SPHERE) {
+                // Subtle harmonic breathing wave
+                for (let i = 0; i < particleCount; i++) {
+                    const idx = i * 3;
+                    const ox = originalPositions[idx];
+                    const oy = originalPositions[idx + 1];
+                    const oz = originalPositions[idx + 2];
+
+                    const wave = Math.sin(time * 2.5 + ox * 1.2 + oy * 1.2) * 0.035;
+                    posArray[idx] = ox + (ox / sphereRadius) * wave;
+                    posArray[idx + 1] = oy + (oy / sphereRadius) * wave;
+                    posArray[idx + 2] = oz + (oz / sphereRadius) * wave;
+                }
+            } 
+            else if (currentState === STATE_CHARGING) {
+                // Gathering energy: vibrate and compress sphere inwards
+                for (let i = 0; i < particleCount; i++) {
+                    const idx = i * 3;
+                    const ox = originalPositions[idx];
+                    const oy = originalPositions[idx + 1];
+                    const oz = originalPositions[idx + 2];
+
+                    // Higher charge = intense high-frequency shaking
+                    const shakeAmount = chargeProgress * 0.16;
+                    const shake = Math.sin(time * 80.0 + i) * shakeAmount;
+                    
+                    // Compact sphere size
+                    const compression = 1.0 - chargeProgress * 0.18;
+
+                    posArray[idx] = ox * compression + (ox / sphereRadius) * shake;
+                    posArray[idx + 1] = oy * compression + (oy / sphereRadius) * shake;
+                    posArray[idx + 2] = oz * compression + (oz / sphereRadius) * shake;
+                }
+            } 
+            else if (currentState === STATE_EXPLODED) {
+                explosionTime += dt;
+
+                for (let i = 0; i < particleCount; i++) {
+                    const idx = i * 3;
+
+                    posArray[idx] += velocities[idx] * dt;
+                    posArray[idx + 1] += velocities[idx + 1] * dt;
+                    posArray[idx + 2] += velocities[idx + 2] * dt;
+
+                    // Frame-rate independent air friction/damping deceleration
+                    const damping = Math.pow(0.92, dt * 60);
+                    velocities[idx] *= damping;
+                    velocities[idx + 1] *= damping;
+                    velocities[idx + 2] *= damping;
+                }
+
+                if (explosionTime >= explosionDuration) {
+                    currentState = STATE_REFORMING;
+                    reformTime = 0.0;
+                    
+                    // Capture final coordinates before returning
+                    for (let i = 0; i < particleCount * 3; i++) {
+                        explodedPositions[i] = posArray[i];
+                    }
+                }
+            } 
+            else if (currentState === STATE_REFORMING) {
+                reformTime += dt;
+                const progress = Math.min(1.0, reformTime / reformDuration);
+
+                // Cubic easing out curve for cinematic return deceleration
+                const ease = 1.0 - Math.pow(1.0 - progress, 3.0);
+
+                for (let i = 0; i < particleCount; i++) {
+                    const idx = i * 3;
+                    const ex = explodedPositions[idx];
+                    const ey = explodedPositions[idx + 1];
+                    const ez = explodedPositions[idx + 2];
+
+                    const ox = originalPositions[idx];
+                    const oy = originalPositions[idx + 1];
+                    const oz = originalPositions[idx + 2];
+
+                    posArray[idx] = ex * (1.0 - ease) + ox * ease;
+                    posArray[idx + 1] = ey * (1.0 - ease) + oy * ease;
+                    posArray[idx + 2] = ez * (1.0 - ease) + oz * ease;
+                }
+
+                if (progress >= 1.0) {
+                    currentState = STATE_SPHERE;
+                    chargeProgress = 0.0;
+                }
+            }
+            else if (currentState === STATE_COLLAPSED) {
+                collapseTime += dt;
+                
+                const posArray = particleGeometry.attributes.position.array;
+                
+                const totalIn = 0.45;  // 0.45s rush inward
+                const totalHold = 0.35; // 0.35s hold at center
+                const totalOut = 1.0;  // 1.0s reform back
+                
+                if (collapseTime < totalIn) {
+                    const t = collapseTime / totalIn;
+                    // Ease in cubic: slow start, rapid acceleration
+                    const ease = Math.pow(t, 3.0);
+                    
+                    for (let i = 0; i < particleCount; i++) {
+                        const idx = i * 3;
+                        posArray[idx] = collapseStartPositions[idx] * (1.0 - ease);
+                        posArray[idx + 1] = collapseStartPositions[idx + 1] * (1.0 - ease);
+                        posArray[idx + 2] = collapseStartPositions[idx + 2] * (1.0 - ease);
+                    }
+                    
+                    // Fade color to white-gold
+                    const colorAttr = particleGeometry.attributes.color;
+                    const colorArray = colorAttr.array;
+                    for (let i = 0; i < particleCount; i++) {
+                        const idx = i * 3;
+                        colorArray[idx] += (1.0 - colorArray[idx]) * 0.15;
+                        colorArray[idx + 1] += (0.92 - colorArray[idx + 1]) * 0.15;
+                        colorArray[idx + 2] += (0.75 - colorArray[idx + 2]) * 0.15;
+                    }
+                    colorAttr.needsUpdate = true;
+                }
+                else if (collapseTime < totalIn + totalHold) {
+                    const t = (collapseTime - totalIn) / totalHold;
+                    
+                    // Hold tightly in center with a tiny energetic vibration
+                    for (let i = 0; i < particleCount; i++) {
+                        const idx = i * 3;
+                        const vib = (Math.random() - 0.5) * 0.08 * (1.0 - t);
+                        posArray[idx] = vib;
+                        posArray[idx + 1] = vib;
+                        posArray[idx + 2] = vib;
+                    }
+                    
+                    // Maintain bright core color
+                    const colorAttr = particleGeometry.attributes.color;
+                    const colorArray = colorAttr.array;
+                    for (let i = 0; i < particleCount * 3; i += 3) {
+                        colorArray[i] = 1.0;
+                        colorArray[i + 1] = 0.92;
+                        colorArray[i + 2] = 0.75;
+                    }
+                    colorAttr.needsUpdate = true;
+                }
+                else if (collapseTime < totalIn + totalHold + totalOut) {
+                    const t = (collapseTime - totalIn - totalHold) / totalOut;
+                    // Ease out cubic: burst out, slow landing
+                    const ease = 1.0 - Math.pow(1.0 - t, 3.0);
+                    
+                    for (let i = 0; i < particleCount; i++) {
+                        const idx = i * 3;
+                        const ox = originalPositions[idx];
+                        const oy = originalPositions[idx + 1];
+                        const oz = originalPositions[idx + 2];
+                        
+                        posArray[idx] = ox * ease;
+                        posArray[idx + 1] = oy * ease;
+                        posArray[idx + 2] = oz * ease;
+                    }
+                    
+                    // Colors return to target colors
+                    const colorAttr = particleGeometry.attributes.color;
+                    const colorArray = colorAttr.array;
+                    for (let i = 0; i < particleCount * 3; i++) {
+                        colorArray[i] += (targetColors[i] - colorArray[i]) * 0.08;
+                    }
+                    colorAttr.needsUpdate = true;
+                }
+                else {
+                    currentState = STATE_SPHERE;
+                    chargeProgress = 0.0;
+                }
+            }
+
+            posAttr.needsUpdate = true;
+
+            // Interpolate colors smoothly
+            const colorAttr = particleGeometry.attributes.color;
+            const colorArray = colorAttr.array;
+            
+            for (let i = 0; i < particleCount * 3; i++) {
+                colorArray[i] += (targetColors[i] - colorArray[i]) * 0.06;
+            }
+            colorAttr.needsUpdate = true;
+        }
+
+        // =========================================================================
+        // 2D CANVAS DRAWING (HUD UI, HAND SKETCHING, CHARGE ARC)
+        // =========================================================================
+        function drawOverlay(time) {
+            overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+            const activeColor = palettes[currentPaletteIndex].colorHUD;
+
+            // Helper: draw a circle with a dark outline first then a bright fill (ensures visibility on any background)
+            function drawJoint(x, y, radius, fillColor, glowColor) {
+                // 1. Dark halo outline for contrast on bright backgrounds
+                overlayCtx.beginPath();
+                overlayCtx.arc(x, y, radius + 3, 0, 2 * Math.PI);
+                overlayCtx.strokeStyle = "rgba(0, 0, 0, 0.55)";
+                overlayCtx.lineWidth = 3;
+                overlayCtx.stroke();
+
+                // 2. Colored fill
+                overlayCtx.beginPath();
+                overlayCtx.arc(x, y, radius, 0, 2 * Math.PI);
+                overlayCtx.fillStyle = fillColor;
+                overlayCtx.fill();
+
+                // 3. Glow ring
+                overlayCtx.beginPath();
+                overlayCtx.arc(x, y, radius + 6, 0, 2 * Math.PI);
+                overlayCtx.strokeStyle = glowColor;
+                overlayCtx.lineWidth = 2;
+                overlayCtx.stroke();
+            }
+
+            for (let side in trackedHands) {
+                const hand = trackedHands[side];
+                if (!hand.active) continue;
+
+                const points = [];
+                for (let i = 0; i < 21; i++) {
+                    const lm = hand.landmarks[i];
+                    const rx = (1.0 - lm.x) * overlayCanvas.width;
+                    const ry = lm.y * overlayCanvas.height;
+                    points.push({ x: rx, y: ry });
+                }
+
+                // ── 1. Connection lines ──────────────────────────────────────
+                // Draw a dark outline pass first, then a bright coloured pass on top.
+                // This gives crisp contrast on both dark and bright video backgrounds.
+                const segments = [
+                    [0, 1, 2, 3, 4],
+                    [0, 5, 6, 7, 8],
+                    [0, 9, 10, 11, 12],
+                    [0, 13, 14, 15, 16],
+                    [0, 17, 18, 19, 20],
+                    [5, 9, 13, 17, 0]
+                ];
+
+                // Shadow pass — thick dark stroke behind each line
+                overlayCtx.save();
+                overlayCtx.strokeStyle = "rgba(0, 0, 0, 0.55)";
+                overlayCtx.lineWidth = 5;
+                overlayCtx.lineCap = "round";
+                overlayCtx.lineJoin = "round";
+                segments.forEach(seg => {
+                    overlayCtx.beginPath();
+                    overlayCtx.moveTo(points[seg[0]].x, points[seg[0]].y);
+                    for (let s = 1; s < seg.length; s++) {
+                        overlayCtx.lineTo(points[seg[s]].x, points[seg[s]].y);
+                    }
+                    overlayCtx.stroke();
+                });
+                overlayCtx.restore();
+
+                // Bright colour pass
+                overlayCtx.save();
+                overlayCtx.strokeStyle = activeColor;
+                overlayCtx.lineWidth = 2.5;
+                overlayCtx.lineCap = "round";
+                overlayCtx.lineJoin = "round";
+                overlayCtx.shadowBlur = 10;
+                overlayCtx.shadowColor = activeColor;
+                segments.forEach(seg => {
+                    overlayCtx.beginPath();
+                    overlayCtx.moveTo(points[seg[0]].x, points[seg[0]].y);
+                    for (let s = 1; s < seg.length; s++) {
+                        overlayCtx.lineTo(points[seg[s]].x, points[seg[s]].y);
+                    }
+                    overlayCtx.stroke();
+                });
+                overlayCtx.restore();
+
+                // ── 2. Joint dots ─────────────────────────────────────────────
+                const thumbTipIdx  = 4;
+                const indexTipIdx  = 8;
+                const otherTips    = [12, 16, 20];
+                const keyJoints    = [thumbTipIdx, indexTipIdx];
+
+                points.forEach((pt, idx) => {
+                    const isThumbTip  = idx === thumbTipIdx;
+                    const isIndexTip  = idx === indexTipIdx;
+                    const isOtherTip  = otherTips.includes(idx);
+                    const isTip       = isThumbTip || isIndexTip || isOtherTip;
+
+                    if (isThumbTip || isIndexTip) {
+                        // Extra-large marker with strong glow — these are the pinch/interaction fingers
+                        const r = isIndexTip ? 8 : 7;
+                        const glowAlpha = isIndexTip ? "rgba(255,255,255,0.7)" : "rgba(255,220,80,0.7)";
+
+                        // Dark halo
+                        overlayCtx.beginPath();
+                        overlayCtx.arc(pt.x, pt.y, r + 5, 0, 2 * Math.PI);
+                        overlayCtx.strokeStyle = "rgba(0,0,0,0.6)";
+                        overlayCtx.lineWidth = 4;
+                        overlayCtx.stroke();
+
+                        // Bright white fill
+                        overlayCtx.beginPath();
+                        overlayCtx.arc(pt.x, pt.y, r, 0, 2 * Math.PI);
+                        overlayCtx.fillStyle = "#ffffff";
+                        overlayCtx.shadowBlur = 20;
+                        overlayCtx.shadowColor = isIndexTip ? activeColor : "#fde68a";
+                        overlayCtx.fill();
+                        overlayCtx.shadowBlur = 0;
+
+                        // Coloured ring
+                        overlayCtx.beginPath();
+                        overlayCtx.arc(pt.x, pt.y, r + 9, 0, 2 * Math.PI);
+                        overlayCtx.strokeStyle = isIndexTip ? activeColor : "#fbbf24";
+                        overlayCtx.lineWidth = 2;
+                        overlayCtx.stroke();
+
+                    } else if (isOtherTip) {
+                        // Smaller but still clearly visible fingertip markers
+                        drawJoint(pt.x, pt.y, 5.5, activeColor, "rgba(255,255,255,0.45)");
+
+                    } else {
+                        // Regular joint — white fill, dark outline
+                        const r = (idx === 0) ? 5 : 3.5; // wrist slightly larger
+                        drawJoint(pt.x, pt.y, r, "rgba(255,255,255,0.92)", "rgba(255,255,255,0.2)");
+                    }
+                });
+
+                // ── 3. Pinch charge ring ───────────────────────────────────────
+                if (currentState === STATE_CHARGING && (activeHandCount === 1 || side === "Right")) {
+                    const thumbPt = points[4];
+                    const idxPt   = points[8];
+                    const px = (thumbPt.x + idxPt.x) / 2;
+                    const py = (thumbPt.y + idxPt.y) / 2;
+                    const ringRadius = 42;
+
+                    // Track background
+                    overlayCtx.beginPath();
+                    overlayCtx.arc(px, py, ringRadius, 0, 2 * Math.PI);
+                    overlayCtx.strokeStyle = "rgba(0,0,0,0.3)";
+                    overlayCtx.lineWidth = 7;
+                    overlayCtx.stroke();
+
+                    overlayCtx.beginPath();
+                    overlayCtx.arc(px, py, ringRadius, 0, 2 * Math.PI);
+                    overlayCtx.strokeStyle = "rgba(255,255,255,0.12)";
+                    overlayCtx.lineWidth = 5;
+                    overlayCtx.stroke();
+
+                    // Filled arc — charge progress
+                    const startAngle = -Math.PI / 2;
+                    overlayCtx.beginPath();
+                    overlayCtx.arc(px, py, ringRadius, startAngle, startAngle + Math.PI * 2 * chargeProgress);
+                    overlayCtx.strokeStyle = activeColor;
+                    overlayCtx.lineWidth = 5;
+                    overlayCtx.lineCap = "round";
+                    overlayCtx.shadowBlur = 16;
+                    overlayCtx.shadowColor = activeColor;
+                    overlayCtx.stroke();
+                    overlayCtx.shadowBlur = 0;
+
+                    // Pulsing centre dot
+                    const glowDotSize = 6 + Math.sin(time * 30.0) * 2.5;
+                    overlayCtx.beginPath();
+                    overlayCtx.arc(px, py, glowDotSize, 0, 2 * Math.PI);
+                    overlayCtx.fillStyle = "#ffffff";
+                    overlayCtx.shadowBlur = 20;
+                    overlayCtx.shadowColor = activeColor;
+                    overlayCtx.fill();
+                    overlayCtx.shadowBlur = 0;
+
+                    // Percentage text
+                    overlayCtx.fillStyle = "#ffffff";
+                    overlayCtx.font = "bold 12px 'Inter', sans-serif";
+                    overlayCtx.textAlign = "center";
+                    overlayCtx.shadowBlur = 8;
+                    overlayCtx.shadowColor = "rgba(0,0,0,0.8)";
+                    overlayCtx.fillText(`${Math.round(chargeProgress * 100)}%`, px, py - ringRadius - 10);
+                    overlayCtx.shadowBlur = 0;
+                }
+            }
+        }
+
+        // =========================================================================
+        // DOM INTERACTION, LABELS AND STYLING RESETS
+        // =========================================================================
+        function updateDynamicHUDColors() {
+            const currentPalette = palettes[currentPaletteIndex];
+            document.documentElement.style.setProperty("--accent-color", currentPalette.colorHUD);
+            document.documentElement.style.setProperty("--accent-glow", `${currentPalette.colorHUD}66`);
+            
+            const paletteVal = document.getElementById("hud-palette");
+            paletteVal.innerText = currentPalette.name;
+            paletteVal.style.color = currentPalette.colorHUD;
+        }
+
+        function updateHUDLabels() {
+            // Active hand count label
+            document.getElementById("hud-hands").innerText = `${activeHandCount} / 2`;
+
+            // Interaction mode label
+            let modeText = "Idle Floating";
+            if (activeHandCount === 1) modeText = "Single Hand";
+            else if (activeHandCount === 2) modeText = "Two-Hand Scale";
+            document.getElementById("hud-mode").innerText = modeText;
+
+            // Gesture state label
+            let stateText = "Floating";
+            if (activeHandCount === 0) {
+                stateText = "Idle Auto-Orbit";
+            } else {
+                if (currentState === STATE_CHARGING) stateText = "Pinch Charging";
+                else if (currentState === STATE_EXPLODED) stateText = "Exploded Blast";
+                else if (currentState === STATE_REFORMING) stateText = "Reforming Sphere";
+                else if (currentState === STATE_COLLAPSED) {
+                    const totalIn = 0.45;
+                    const totalHold = 0.35;
+                    if (collapseTime < totalIn) stateText = "Inward Collapse";
+                    else if (collapseTime < totalIn + totalHold) stateText = "Core Energy Hold";
+                    else stateText = "Reforming Sphere";
+                }
+                else if (activeHandCount === 2) {
+                    stateText = zoomAnchorDist < 0 ? "Zoom Settling…" : "Zoom Active";
+                }
+                else stateText = "Tracking Hand";
+            }
+            document.getElementById("hud-state").innerText = stateText;
+
+            // Charge / zoom readout — show scale when zooming, charge % otherwise
+            if (activeHandCount === 2) {
+                document.getElementById("hud-charge-label").innerText = "Zoom Scale";
+                document.getElementById("hud-charge").innerText = `${currentScale.toFixed(2)}×`;
+            } else {
+                document.getElementById("hud-charge-label").innerText = "Charge Progress";
+                document.getElementById("hud-charge").innerText = `${Math.round(chargeProgress * 100)}%`;
+            }
+        }
+
+        // Setup resize observers
+        function setupWindowResize() {
+            window.addEventListener("resize", () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+
+                overlayCanvas.width = window.innerWidth;
+                overlayCanvas.height = window.innerHeight;
+            });
+
+            // Set initial size
+            overlayCanvas.width = window.innerWidth;
+            overlayCanvas.height = window.innerHeight;
+        }
+
+        // Toggle mirrored webcam background
+        const toggleBtn = document.getElementById("btn-camera-toggle");
+        toggleBtn.addEventListener("click", () => {
+            webcamVisible = !webcamVisible;
+            if (webcamVisible) {
+                video.style.opacity = "1.0";
+                toggleBtn.classList.add("active");
+            } else {
+                video.style.opacity = "0";
+                toggleBtn.classList.remove("active");
+            }
+        });
+
+        // =========================================================================
+        // MAIN ANIMATION LOOP
+        // =========================================================================
+        function animate(time) {
+            requestAnimationFrame(animate);
+
+            // Clamp delta time to avoid coordinate physics explosion on lag spikes
+            const dt = Math.min(0.08, clock.getDelta());
+
+            // Run AI Hand tracking detection
+            if (handLandmarker && webcamRunning) {
+                detectHands();
+            }
+
+            // Calculations
+            updateInteraction(dt, time * 0.001);
+            updateParticles(dt, time * 0.001);
+            
+            // HUD & canvas overlays
+            drawOverlay(time * 0.001);
+            updateHUDLabels();
+
+            // Render 3D Scene
+            renderer.render(scene, camera);
+        }
+
+        // Utility: map number range linearly
+        function mapRange(value, inMin, inMax, outMin, outMax) {
+            return outMin + ((value - inMin) / (inMax - inMin)) * (outMax - outMin);
+        }
+    </script>
+</body>
+</html>
